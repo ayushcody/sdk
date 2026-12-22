@@ -75,6 +75,7 @@ class KubernetesBackend(RuntimeBackend):
             _ = self.core_api.read_namespaced_config_map(
                 name=config_map_name,
                 namespace=system_namespace,
+                _request_timeout=common_constants.DEFAULT_TIMEOUT,
             ).data["kubeflow_trainer_version"]
         except Exception as e:  # noqa: BLE001
             logger.warning(
@@ -100,6 +101,7 @@ class KubernetesBackend(RuntimeBackend):
             constants.VERSION,
             constants.CLUSTER_TRAINING_RUNTIME_PLURAL,
             async_req=True,
+            _request_timeout=common_constants.DEFAULT_TIMEOUT,
         )
 
         namespace_thread = self.custom_api.list_namespaced_custom_object(
@@ -108,6 +110,7 @@ class KubernetesBackend(RuntimeBackend):
             self.namespace,
             constants.TRAINING_RUNTIME_PLURAL,
             async_req=True,
+            _request_timeout=common_constants.DEFAULT_TIMEOUT,
         )
 
         # Fetch namespace-scoped TrainingRuntimes.
@@ -190,6 +193,7 @@ class KubernetesBackend(RuntimeBackend):
                 constants.TRAINING_RUNTIME_PLURAL,
                 name,
                 async_req=True,
+                _request_timeout=common_constants.DEFAULT_TIMEOUT,
             )
             runtime = models.TrainerV1alpha1TrainingRuntime.from_dict(
                 ns_thread.get(common_constants.DEFAULT_TIMEOUT)
@@ -217,6 +221,7 @@ class KubernetesBackend(RuntimeBackend):
                 constants.CLUSTER_TRAINING_RUNTIME_PLURAL,
                 name,
                 async_req=True,
+                _request_timeout=common_constants.DEFAULT_TIMEOUT,
             )
             runtime = models.TrainerV1alpha1ClusterTrainingRuntime.from_dict(
                 cluster_thread.get(common_constants.DEFAULT_TIMEOUT)
@@ -360,6 +365,7 @@ class KubernetesBackend(RuntimeBackend):
                 self.namespace,
                 constants.TRAINJOB_PLURAL,
                 train_job.to_dict(),
+                _request_timeout=common_constants.DEFAULT_TIMEOUT,
             )
         except multiprocessing.TimeoutError as e:
             raise TimeoutError(
@@ -385,6 +391,7 @@ class KubernetesBackend(RuntimeBackend):
                 self.namespace,
                 constants.TRAINJOB_PLURAL,
                 async_req=True,
+                _request_timeout=common_constants.DEFAULT_TIMEOUT,
             )
 
             trainjob_list = models.TrainerV1alpha1TrainJobList.from_dict(
@@ -428,6 +435,7 @@ class KubernetesBackend(RuntimeBackend):
                 constants.TRAINJOB_PLURAL,
                 name,
                 async_req=True,
+                _request_timeout=common_constants.DEFAULT_TIMEOUT,
             )
 
             trainjob = models.TrainerV1alpha1TrainJob.from_dict(
@@ -527,6 +535,7 @@ class KubernetesBackend(RuntimeBackend):
                 self.namespace,
                 constants.TRAINJOB_PLURAL,
                 name=name,
+                _request_timeout=common_constants.DEFAULT_TIMEOUT,
             )
         except multiprocessing.TimeoutError as e:
             raise TimeoutError(
@@ -556,6 +565,7 @@ class KubernetesBackend(RuntimeBackend):
             event_response: models.IoK8sApiCoreV1EventList = self.core_api.list_namespaced_event(
                 namespace=self.namespace,
                 async_req=True,
+                _request_timeout=common_constants.DEFAULT_TIMEOUT,
             ).get(common_constants.DEFAULT_TIMEOUT)
 
             # Filter events related to this TrainJob or its pods
@@ -645,6 +655,7 @@ class KubernetesBackend(RuntimeBackend):
                     name=pod_name,
                     namespace=self.namespace,
                     container=container_name,
+                    _request_timeout=common_constants.DEFAULT_TIMEOUT,
                 )
 
                 yield from logs.splitlines()
@@ -693,6 +704,7 @@ class KubernetesBackend(RuntimeBackend):
                 namespace,
                 label_selector=constants.POD_LABEL_SELECTOR.format(trainjob_name=name),
                 async_req=True,
+                _request_timeout=common_constants.DEFAULT_TIMEOUT,
             ).get(common_constants.DEFAULT_TIMEOUT)
 
             # Convert Pod to the correct format.

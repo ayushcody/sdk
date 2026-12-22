@@ -32,6 +32,7 @@ from kubeflow_trainer_api import models
 from kubernetes import client
 import pytest
 
+import kubeflow.common.constants as common_constants
 from kubeflow.common.types import KubernetesBackendConfig
 from kubeflow.test.common import (
     DEFAULT_NAMESPACE,
@@ -1629,6 +1630,7 @@ def test_train(kubernetes_backend, test_case):
             DEFAULT_NAMESPACE,
             constants.TRAINJOB_PLURAL,
             expected_output.to_dict(),
+            _request_timeout=common_constants.DEFAULT_TIMEOUT,
         )
 
     except Exception as e:
@@ -1967,3 +1969,48 @@ def test_get_job_events(kubernetes_backend, test_case):
     except Exception as e:
         assert type(e) is test_case.expected_error
     print("test execution complete")
+
+
+def test_kubernetes_api_calls_set_request_timeout(kubernetes_backend):
+    """Every non-streaming Kubernetes API call must set a socket-level timeout.
+
+    Without ``_request_timeout`` a request on a dead connection blocks forever: synchronous
+    calls never return, and an ``async_req`` call keeps the ApiClient's single worker thread
+    busy, so every later call fails with TimeoutError even when the API server is healthy.
+    """
+    runtime = kubernetes_backend.get_runtime(TORCH_RUNTIME)
+    kubernetes_backend.list_runtimes()
+    kubernetes_backend.train(runtime=runtime)
+    kubernetes_backend.list_jobs()
+    kubernetes_backend.get_job(BASIC_TRAIN_JOB_NAME)
+    list(kubernetes_backend.get_job_logs(BASIC_TRAIN_JOB_NAME))
+    kubernetes_backend.get_job_events(BASIC_TRAIN_JOB_NAME)
+    kubernetes_backend.delete_job(BASIC_TRAIN_JOB_NAME)
+
+    api_calls = [
+        (api_name, call)
+        for api_name, api in (
+            ("custom_api", kubernetes_backend.custom_api),
+            ("core_api", kubernetes_backend.core_api),
+        )
+        for call in api.mock_calls
+        # Skip calls on returned objects, e.g. thread.get().
+        if "." not in call[0] and call[0] != ""
+    ]
+    called_methods = {call[0] for _, call in api_calls}
+    assert {
+        "read_namespaced_config_map",
+        "get_namespaced_custom_object",
+        "list_namespaced_custom_object",
+        "list_cluster_custom_object",
+        "create_namespaced_custom_object",
+        "delete_namespaced_custom_object",
+        "list_namespaced_pod",
+        "read_namespaced_pod_log",
+        "list_namespaced_event",
+    } <= called_methods
+
+    for api_name, call in api_calls:
+        assert call.kwargs.get("_request_timeout") == common_constants.DEFAULT_TIMEOUT, (
+            f"{api_name}.{call[0]} was called without _request_timeout"
+        )
