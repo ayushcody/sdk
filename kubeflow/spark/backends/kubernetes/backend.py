@@ -101,10 +101,18 @@ class KubernetesBackend(RuntimeBackend):
         """
         self.namespace = backend_config.namespace or "default"
 
+        # kubectl must target the same cluster as the API clients below.
+        self._kubectl_config_args: list[str] = []
+
         if backend_config.config_file:
             config.load_kube_config(config_file=backend_config.config_file)
+            self._kubectl_config_args = [
+                "--kubeconfig",
+                os.path.expanduser(backend_config.config_file),
+            ]
         elif backend_config.context:
             config.load_kube_config(context=backend_config.context)
+            self._kubectl_config_args = ["--context", backend_config.context]
         else:
             try:
                 config.load_incluster_config()
@@ -524,6 +532,7 @@ class KubernetesBackend(RuntimeBackend):
                 f"{port}:{constants.SPARK_CONNECT_PORT}",
                 "-n",
                 info.namespace,
+                *self._kubectl_config_args,
             ]
             logger.info(
                 "Port-forward command: %s (connect_url=%s)",

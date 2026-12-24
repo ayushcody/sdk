@@ -730,6 +730,63 @@ def test_wait_for_session_ready(kubernetes_backend, test_case):
     "test_case",
     [
         TestCase(
+            name="context is passed to kubectl",
+            expected_status=SUCCESS,
+            config={"context": "staging"},
+            expected_output=["--context", "staging"],
+        ),
+        TestCase(
+            name="config file is passed to kubectl",
+            expected_status=SUCCESS,
+            config={"config_file": "/tmp/staging.kubeconfig"},
+            expected_output=["--kubeconfig", "/tmp/staging.kubeconfig"],
+        ),
+        TestCase(
+            name="default configuration adds no kubectl flags",
+            expected_status=SUCCESS,
+            config={},
+            expected_output=[],
+        ),
+    ],
+)
+def test_get_connect_url_uses_backend_cluster(test_case):
+    """Test port-forward targets the cluster selected by KubernetesBackendConfig."""
+    print("Executing test:", test_case.name)
+    info = SparkConnectInfo(
+        name="test-session",
+        namespace=DEFAULT_NAMESPACE,
+        state=SparkConnectState.READY,
+        service_name="test-session-server",
+    )
+    with (
+        patch("kubernetes.config.load_kube_config", return_value=None),
+        patch.dict("os.environ", {"KUBERNETES_SERVICE_HOST": ""}, clear=False),
+        patch(
+            "kubeflow.spark.backends.kubernetes.backend.subprocess.Popen",
+            return_value=Mock(poll=Mock(return_value=None)),
+        ) as mock_popen,
+        patch("kubeflow.spark.backends.kubernetes.backend.time.sleep"),
+    ):
+        backend = KubernetesBackend(KubernetesBackendConfig(**test_case.config))
+        with patch.object(backend, "_wait_for_connect_port", return_value=True):
+            backend.get_connect_url(info, local_port=15002)
+
+    assert mock_popen.call_args.args[0] == [
+        "kubectl",
+        "port-forward",
+        "svc/test-session-server",
+        "15002:15002",
+        "-n",
+        DEFAULT_NAMESPACE,
+        *test_case.expected_output,
+    ]
+    print("test execution complete")
+
+
+@pytest.mark.parametrize(
+    "test_case",
+    [
+        TestCase(
             name="valid flow with all defaults",
             expected_status=SUCCESS,
             config={"name": SPARK_CONNECT_READY},
